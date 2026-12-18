@@ -9,7 +9,10 @@ Immich-Go GUI is designed so credentials never need to live in shell history, pr
 | API keys in config files | Stored in OS keyring by default |
 | Keys visible in command preview | Masked as `***` |
 | Keys in `ps` / Task Manager argv | Passed via environment variables, not `--api-key` flags |
-| Keys written to `.bat` / `.sh` launch scripts | Launch scripts must not embed secrets; env is set in-process |
+| Keys written to `.bat` / `.sh` launch scripts | Secrets travel in a transient sidecar (`env.sh` / `.env.bat`) the run script sources/calls and deletes immediately; the terminal process environment carries no secrets |
+| Credentials embedded in the server URL | Rejected — the URL reaches immich-go argv and logs; use the API key field, not `user:pass@` |
+| Keys in a shared diagnostics export | Secret-looking values anywhere in the config, URL credentials, and secret assignments in the log tail are redacted |
+| Other local accounts reading config/logs | Config, secrets file and logs are owner-only (0600, log folders 0700) on POSIX |
 | Accidental TLS intercept on self-hosted setups | Optional skip-SSL with **visible warning banners** |
 | Concurrent overlapping jobs | Process locks prevent double-runs |
 
@@ -52,7 +55,9 @@ Server URLs and API keys for server-required tabs are injected as `IMMICH_GO_*` 
 
 ### POSIX environment inheritance & transient script
 
-On Linux and macOS, because some terminal emulators or macOS `Terminal.app` drop parent environment variables, secrets are written to a transient helper script (`env.sh`, `0600` permissions) inside a restricted run directory (`0700` permissions). This script is sourced and deleted immediately by `run.sh` upon terminal execution, ensuring no persistent secret files remain on disk.
+On Linux and macOS, because some terminal emulators or macOS `Terminal.app` drop parent environment variables, secrets are written to a transient helper script (`env.sh`, `0600` permissions) inside a restricted run directory (`0700` permissions). This script is sourced and deleted immediately by `run.sh` upon terminal execution, ensuring no persistent secret files remain on disk. On Windows the same pattern uses a `.env.bat` sidecar that the run script calls and deletes; the console process environment carries no secrets on either platform.
+
+Inherited `IMMICH_GO_*` secret variables from the launching shell are stripped before every run: only the key configured for the tab being run is passed to immich-go, and serverless tabs receive none. (The documented `IMMICH_GO_GUI_API_KEY` override still supplies the GUI's own key.)
 
 ## What Still Appears on the Command Line
 
