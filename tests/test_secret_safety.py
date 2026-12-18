@@ -6,6 +6,8 @@ API keys are delivered exclusively via ``IMMICH_GO_*`` environment variables
 cannot regress it by accidentally emitting ``--api-key=<value>``.
 """
 
+import tomllib
+
 import pytest
 
 from core.command_builder import build_plan_from_state
@@ -180,7 +182,7 @@ def test_save_server_url_drops_legacy_secret_values(tmp_path):
     assert "LEGACYSECRET" not in text
     assert 'theme = "dark"' in text
     assert 'provider = "keyring"' in text
-    assert "https://h.example" in text
+    assert tomllib.loads(text)["server"]["url"] == "https://h.example"
 
 
 def test_inherited_secret_env_never_reaches_child():
