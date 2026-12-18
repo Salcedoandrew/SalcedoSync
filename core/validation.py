@@ -25,6 +25,15 @@ def validate_server_url(url: str) -> tuple[bool, str | None]:
         return False, "Server URL must start with http:// or https://"
     if not parts.hostname:
         return False, "Server URL hostname is missing"
+    if parts.username or parts.password:
+        # The server URL is passed to immich-go in argv and shown in logs;
+        # embedded credentials would be readable by other local users.
+        return False, (
+            "Server URL must not contain a username or password. "
+            "Remove the credentials before the @ sign and use the API key field."
+        )
+    if parts.query or parts.fragment:
+        return False, "Server URL must not contain a query string or fragment"
     if parts.netloc and any(c.isspace() for c in parts.netloc):
         return False, "Server URL must not contain whitespace"
     try:

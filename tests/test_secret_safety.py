@@ -199,3 +199,22 @@ def test_inherited_secret_env_never_reaches_child():
         "upload-folder", "http://localhost:2283", "REALKEY", base_env=base
     )
     assert upload["IMMICH_GO_UPLOAD_API_KEY"] == "REALKEY"
+
+
+def test_server_url_with_credentials_is_rejected():
+    from core.validation import validate_server_url
+
+    ok, err = validate_server_url("https://user:URLPASS@h.example")
+    assert ok is False
+    assert "URLPASS" not in (err or "")
+    assert validate_server_url("https://h.example/?api_key=x")[0] is False
+    assert validate_server_url("https://h.example:2283")[0] is True
+
+
+def test_display_masking_scrubs_url_userinfo():
+    from core.command_builder import mask_command_for_display
+
+    masked = mask_command_for_display(
+        ["immich-go", "upload", "--server=https://user:URLPASS@h.example"]
+    )
+    assert not any("URLPASS" in part for part in masked)

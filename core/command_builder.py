@@ -6,6 +6,7 @@ It operates entirely on plain Python dictionaries and primitive types.
 
 import glob
 import os
+import re
 from typing import Any
 
 from .cli_schema import (
@@ -222,8 +223,16 @@ def validate_date_range(text: str) -> bool:
     return valid
 
 
+_URL_USERINFO_RE = re.compile(r"(://)[^/@\s]+@")
+
+
 def mask_command_for_display(command_parts: list[str]) -> list[str]:
-    """Obfuscates secrets in command previews."""
+    """Obfuscates secrets in command previews.
+
+    Also scrubs URL userinfo (``--server=https://user:pass@host``) so a
+    credential-bearing URL can never reach a log or preview even if it
+    bypassed server-URL validation.
+    """
     masked = []
     skip_next = False
     for part in command_parts:
@@ -243,7 +252,7 @@ def mask_command_for_display(command_parts: list[str]) -> list[str]:
                 masked.append(f"{flag}=********")
                 continue
 
-        masked.append(part)
+        masked.append(_URL_USERINFO_RE.sub(r"\1********@", part))
 
     return masked
 
