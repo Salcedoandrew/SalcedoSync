@@ -26,7 +26,7 @@ _URL_SECRET_QUERY_RE = re.compile(
 )
 _LOG_SECRET_RE = re.compile(
     r"((?:x-api-key|authorization|api[_-]?key|access[_-]?token|password|secret)"
-    r"\s*[:=]\s*)(?:Bearer\s+)?[^\s,;\"']+",
+    r"\s*[:=]\s*[\"']?)(?:Bearer\s+)?[^\s,;\"']+",
     re.IGNORECASE,
 )
 
@@ -54,17 +54,23 @@ def _redact_diagnostics_toml(text: str) -> str:
     except Exception:
         return "# [unparseable config omitted]\n"
 
-    def _redact_value(key: str, value):
+    def _redact_value(key: str, value, in_secrets: bool = False):
         key_l = str(key).lower()
         # [secrets] provider = "keyring" names the store, not a secret.
         if key_l == "provider":
             return value
-        if isinstance(value, dict):
-            # A table named e.g. [secrets] is recursed into so harmless
-            # entries (provider) survive while secret values are redacted.
-            return {k: _redact_value(k, v) for k, v in value.items()}
-        if any(part in key_l for part in _SECRET_KEY_PARTS):
+        if in_secrets:
+            # Everything else under [secrets] is treated as a secret,
+            # whatever the entry is called.
             return "***REDACTED***"
+        if key_l == "secrets" and isinstance(value, dict):
+            return {k: _redact_value(k, v, in_secrets=True) for k, v in value.items()}
+        if any(part in key_l for part in _SECRET_KEY_PARTS):
+            # Redact the whole value: a table like [api_key] value = "..."
+            # must not leak through its innocuously named entries.
+            return "***REDACTED***"
+        if isinstance(value, dict):
+            return {k: _redact_value(k, v) for k, v in value.items()}
         if isinstance(value, list):
             return [_redact_value(key, v) for v in value]
         if isinstance(value, str):

@@ -63,3 +63,27 @@ def test_diagnostics_log_text_scrubs_secret_assignments():
     )
     for leaked in ("LOGSECRET1", "LOGSECRET2", "URLPASS", "QUERYSECRET"):
         assert leaked not in out
+
+
+def test_diagnostics_toml_redacts_secret_named_table_and_secrets_entries():
+    from gui.mixins.diagnostics import _redact_diagnostics_toml
+
+    out = _redact_diagnostics_toml(
+        '[api_key]\nvalue = "NESTEDSECRET"\n'
+        "[secrets]\n"
+        'provider = "keyring"\n'
+        'value = "SECRETSENTRY"\n'
+    )
+    assert "NESTEDSECRET" not in out
+    assert "SECRETSENTRY" not in out
+    assert 'provider = "keyring"' in out
+
+
+def test_diagnostics_log_text_scrubs_quoted_secret_values():
+    from gui.mixins.diagnostics import _redact_diagnostics_text
+
+    out = _redact_diagnostics_text(
+        'x-api-key: "QUOTEDSECRET1" api_key=\'QUOTEDSECRET2\' done'
+    )
+    assert "QUOTEDSECRET1" not in out
+    assert "QUOTEDSECRET2" not in out
