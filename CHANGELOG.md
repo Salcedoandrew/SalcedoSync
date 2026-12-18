@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+- **Terminal launches no longer put the API key in the terminal's environment** — it is delivered only through the owner-only `env.sh` file that the run script sources and deletes.
+
 - **Server URLs with embedded passwords are now rejected** — the URL is passed to immich-go on its command line and shown in logs, where other local users could read it; previews/logs also scrub any credential-bearing URL. Use the API key field instead of `user:pass@` in the URL.
 
 - **Keys exported in the launching shell no longer leak into every run** — inherited `IMMICH_GO_*` secret variables are stripped; only the key configured for the tab being run is passed to immich-go, and serverless tabs receive none.

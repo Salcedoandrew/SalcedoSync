@@ -73,12 +73,17 @@ def _write_posix_env_file(env_dir: Path, env: dict[str, str]) -> Path | None:
     lines = ["#!/usr/bin/env bash\n"]
     for key, val in sorted(immich_vars.items()):
         lines.append(f"export {key}={_quote_sh_env_val(val)}\n")
-    env_sh.write_text("".join(lines), encoding="utf-8")
     if os.name == "posix":
+        # Create owner-only from the start, not write-then-chmod.
+        fd = os.open(env_sh, os.O_CREAT | os.O_TRUNC | os.O_WRONLY, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write("".join(lines))
         try:
             os.chmod(env_sh, 0o600)
         except OSError:
             pass
+    else:
+        env_sh.write_text("".join(lines), encoding="utf-8")
     return env_sh
 
 
@@ -145,6 +150,16 @@ def launch_external_terminal(
     try:
         posix_env = os.environ.copy()
         posix_env.update(env)
+        # Secrets reach the shell only through the owner-only env.sh that
+        # run.sh sources and deletes. Keeping them out of the terminal /
+        # osascript process environment avoids exposing them to anything
+        # that can inspect that long-lived process.
+        for name in list(posix_env):
+            upper = name.upper()
+            if upper.startswith("IMMICH_GO_") and any(
+                part in upper for part in ("API_KEY", "PASSWORD", "TOKEN", "SECRET")
+            ):
+                del posix_env[name]
 
         temp_dir = Path(tempfile.mkdtemp(prefix="immich-go-run-"))
         if os.name == "posix":
