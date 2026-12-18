@@ -348,3 +348,46 @@ def test_folder_upload_log_private_without_chmodding_existing_dir(
         state=state,
     )
     assert stat.S_IMODE(created.stat().st_mode) == 0o700
+
+
+@pytest.mark.skipif(__import__("os").name != "posix", reason="POSIX modes")
+def test_profile_copy_tightens_copied_config_and_secrets(tmp_path, monkeypatch):
+    import os
+    import stat
+
+    from core.profile_manager import (
+        create_profile,
+        profile_config_path,
+        profile_secrets_path,
+    )
+
+    monkeypatch.setenv("IMMICH_GO_GUI_CONFIG", str(tmp_path / "config.toml"))
+    create_profile("source")
+    for path in (profile_config_path("source"), profile_secrets_path("source")):
+        path.write_text('api_key = "x"\n', encoding="utf-8")
+        os.chmod(path, 0o644)
+    create_profile("copied", copy_from="source")
+    for path in (profile_config_path("copied"), profile_secrets_path("copied")):
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600, path
+
+
+def test_album_and_connection_errors_never_echo_url_credentials():
+    from unittest.mock import patch
+
+    import requests
+
+    from core.album_choice import AlbumFetchError, fetch_album_names
+    from core.network import test_immich_connection
+
+    url = "https://user:URLPASS@h.example"
+    with patch(
+        "requests.get", side_effect=requests.exceptions.ConnectionError("boom")
+    ):
+        with pytest.raises(AlbumFetchError) as excinfo:
+            fetch_album_names(url, "k")
+    assert "URLPASS" not in str(excinfo.value)
+
+    with patch("requests.get", side_effect=RuntimeError(f"failed for {url}")):
+        res = test_immich_connection(url, "k")
+    assert res.ok is False
+    assert "URLPASS" not in res.message
