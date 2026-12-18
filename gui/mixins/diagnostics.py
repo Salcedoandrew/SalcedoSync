@@ -1,3 +1,4 @@
+import re
 import tomllib
 import zipfile
 from pathlib import Path
@@ -16,26 +17,66 @@ from core import (
 from core.profile_manager import profile_dir
 from core.version import get_app_version as _gui_version
 
+_SECRET_KEY_PARTS = ("api", "secret", "password", "token", "authorization")
+_URL_USERINFO_RE = re.compile(r"(://)[^/@\s]+@")
+_URL_SECRET_QUERY_RE = re.compile(
+    r"([?&](?:api[_-]?key|access[_-]?token|token|password|secret)=)[^&\s\"']+",
+    re.IGNORECASE,
+)
+_LOG_SECRET_RE = re.compile(
+    r"((?:x-api-key|authorization|api[_-]?key|access[_-]?token|password|secret)"
+    r"\s*[:=]\s*[\"']?)(?:Bearer\s+)?[^\s,;\"']+",
+    re.IGNORECASE,
+)
+
+
+def _scrub_url_secrets(value: str) -> str:
+    """Remove URL userinfo and secret query values from a string."""
+    value = _URL_USERINFO_RE.sub(r"\1***REDACTED***@", value)
+    return _URL_SECRET_QUERY_RE.sub(r"\1***REDACTED***", value)
+
+
+def _redact_diagnostics_text(text: str) -> str:
+    """Scrub secret-looking assignments and URL credentials from log text."""
+    return _scrub_url_secrets(_LOG_SECRET_RE.sub(r"\1***REDACTED***", text))
+
 
 def _redact_diagnostics_toml(text: str) -> str:
-    """Return TOML text with secret-like values redacted for diagnostics export."""
+    """Return TOML text with secret-like values redacted for diagnostics export.
+
+    Redaction covers the whole document, not only legacy ``form_state``:
+    a hand-edited or legacy config can carry a key at any level, and the
+    server URL itself can embed userinfo or a secret query parameter.
+    """
     try:
         data = tomllib.loads(text)
     except Exception:
         return "# [unparseable config omitted]\n"
 
-    form_state = data.get("form_state")
-    if isinstance(form_state, dict):
+    def _redact_value(key: str, value, in_secrets: bool = False):
+        key_l = str(key).lower()
+        # [secrets] provider = "keyring" names the store, not a secret.
+        if key_l == "provider":
+            return value
+        if in_secrets:
+            # Everything else under [secrets] is treated as a secret,
+            # whatever the entry is called.
+            return "***REDACTED***"
+        if key_l == "secrets" and isinstance(value, dict):
+            return {k: _redact_value(k, v, in_secrets=True) for k, v in value.items()}
+        if any(part in key_l for part in _SECRET_KEY_PARTS):
+            # Redact the whole value: a table like [api_key] value = "..."
+            # must not leak through its innocuously named entries.
+            return "***REDACTED***"
+        if isinstance(value, dict):
+            return {k: _redact_value(k, v) for k, v in value.items()}
+        if isinstance(value, list):
+            return [_redact_value(key, v) for v in value]
+        if isinstance(value, str):
+            return _scrub_url_secrets(value)
+        return value
 
-        def _redact_mapping(mapping: dict) -> None:
-            for key, value in list(mapping.items()):
-                key_l = str(key).lower()
-                if any(s in key_l for s in ("api", "secret", "password", "token")):
-                    mapping[key] = "***REDACTED***"
-                elif isinstance(value, dict):
-                    _redact_mapping(value)
-
-        _redact_mapping(form_state)
+    data = {k: _redact_value(k, v) for k, v in data.items()}
 
     try:
         import tomli_w
@@ -112,7 +153,7 @@ class DiagnosticsMixin:
                         tail = logs[0].read_text(encoding="utf-8", errors="replace")
                         if len(tail) > 200_000:
                             tail = tail[-200_000:]
-                        zf.writestr("log_tail.txt", tail)
+                        zf.writestr("log_tail.txt", _redact_diagnostics_text(tail))
 
             QMessageBox.information(
                 self,

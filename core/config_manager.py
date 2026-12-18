@@ -216,6 +216,20 @@ def _atomic_write_text(path: Path, text: str, mode: int | None = None) -> None:
     os.replace(tmp, path)
 
 
+def _tighten_secret_file(path: Path) -> None:
+    """Force 0600 on a file that may hold plaintext secrets (POSIX).
+
+    Files created by older versions, copied by hand, or restored from a
+    backup can be world-readable; saving already writes 0600, but merely
+    reading one must not leave it exposed.
+    """
+    if os.name == "posix":
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
+
+
 def _quarantine_corrupt_file(path: Path) -> None:
     """Rename a corrupt file with a timestamp suffix for later inspection."""
     if not path.exists():
@@ -369,7 +383,7 @@ def save_config(
     }
 
     text = tomli_w.dumps(data)
-    _atomic_write_text(path, text, mode=0o644)
+    _atomic_write_text(path, text, mode=0o600)
 
 
 def save_server_url(
@@ -392,6 +406,44 @@ def save_server_url(
     else:
         data = {}
 
+    # Drop secret-like values a legacy/hand-edited config may carry (e.g.
+    # old form_state with api_key): rewriting the file must not preserve
+    # plaintext keys. [secrets] provider names the store and is kept.
+    _secret_parts = (
+        "api_key",
+        "apikey",
+        "api-key",
+        "secret",
+        "password",
+        "token",
+        "authorization",
+    )
+
+    def _is_secret_key(key_l: str) -> bool:
+        return any(part in key_l for part in _secret_parts)
+
+    def _strip_value(value):
+        if isinstance(value, dict):
+            return _strip_secrets(value)
+        if isinstance(value, list):
+            return [_strip_value(item) for item in value]
+        return value
+
+    def _strip_secrets(mapping: dict, in_secrets: bool = False) -> dict:
+        cleaned = {}
+        for key, value in mapping.items():
+            key_l = str(key).lower()
+            if key_l == "provider":
+                cleaned[key] = value
+            elif key_l == "secrets" and isinstance(value, dict) and not in_secrets:
+                cleaned[key] = _strip_secrets(value, in_secrets=True)
+            elif in_secrets or _is_secret_key(key_l):
+                continue  # drop secret values, tables and lists alike
+            else:
+                cleaned[key] = _strip_value(value)
+        return cleaned
+
+    data = _strip_secrets(data)
     server = data.get("server")
     if not isinstance(server, dict):
         server = {}
@@ -400,7 +452,7 @@ def save_server_url(
     data["schema_version"] = 3
 
     text = tomli_w.dumps(data)
-    _atomic_write_text(path, text, mode=0o644)
+    _atomic_write_text(path, text, mode=0o600)
 
 
 def load_secrets(path: Path | None = None) -> dict:
@@ -411,6 +463,7 @@ def load_secrets(path: Path | None = None) -> dict:
     if not path.exists():
         return {}
 
+    _tighten_secret_file(path)
     try:
         content = path.read_text(encoding="utf-8")
         return tomllib.loads(content)

@@ -4,6 +4,7 @@ Immich Upload maps: none -> no album flag; existing/new -> --into-album NAME;
 folder -> --folder-as-album FOLDER.
 """
 
+import re
 from urllib.parse import urlsplit, urlunsplit
 
 import requests
@@ -57,6 +58,8 @@ def fetch_album_names(server: str, api_key: str, verify_ssl: bool = True) -> lis
     """
     last = AlbumFetchError("Couldn't reach your Immich server.")
     for base in _https_first(server.rstrip("/")):
+        # Error messages name the server; never echo URL credentials.
+        shown_base = re.sub(r"(://)[^/@\s]+@", r"\1********@", base)
         can_fall_back = False
         for _attempt in range(2):  # one retry on a timeout or TLS hiccup
             try:
@@ -69,7 +72,7 @@ def fetch_album_names(server: str, api_key: str, verify_ssl: bool = True) -> lis
                 )
             except requests.exceptions.SSLError:
                 last = AlbumFetchError(
-                    f"Couldn't make a secure (https) connection to {base}. "
+                    f"Couldn't make a secure (https) connection to {shown_base}. "
                     "Check the certificate, or turn on 'Skip SSL verification' "
                     "for a self-signed one."
                 )
@@ -79,14 +82,14 @@ def fetch_album_names(server: str, api_key: str, verify_ssl: bool = True) -> lis
                 # Only a connect timeout means https never got through.
                 can_fall_back = isinstance(e, requests.ConnectTimeout)
                 last = AlbumFetchError(
-                    f"Your Immich server ({base}) is taking too long to answer. "
+                    f"Your Immich server ({shown_base}) is taking too long to answer. "
                     "It may be busy or down. Try Refresh in a minute."
                 )
                 continue
             except requests.RequestException as e:
                 can_fall_back = isinstance(e, requests.ConnectionError)
                 last = AlbumFetchError(
-                    f"Couldn't connect to your Immich server ({base}). "
+                    f"Couldn't connect to your Immich server ({shown_base}). "
                     "Check the server URL in Configuration and that the server is up."
                 )
                 break

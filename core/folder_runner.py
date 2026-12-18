@@ -264,8 +264,25 @@ def run_folder_upload(
     result = UploadResult(folder=folder, success=False, log_file=log_file)
     log_handle = None
     try:
-        os.makedirs(os.path.dirname(log_file), exist_ok=True)
-        log_handle = open(log_file, "w", encoding="utf-8")  # noqa: SIM115
+        log_parent = os.path.dirname(log_file)
+        parent_existed = os.path.isdir(log_parent)
+        os.makedirs(log_parent, exist_ok=True)
+        if os.name == "posix":
+            if not parent_existed:
+                # Only tighten a directory we created: log_dir can be a
+                # user-chosen existing folder, whose permissions are theirs.
+                try:
+                    os.chmod(log_parent, 0o700)
+                except OSError:
+                    pass
+            fd = os.open(log_file, os.O_CREAT | os.O_TRUNC | os.O_WRONLY, 0o600)
+            try:
+                os.chmod(log_file, 0o600)  # in case it already existed wider
+            except OSError:
+                pass
+            log_handle = os.fdopen(fd, "w", encoding="utf-8")
+        else:
+            log_handle = open(log_file, "w", encoding="utf-8")  # noqa: SIM115
         log_handle.write(f"Folder: {folder}\n")
         log_handle.write(f"Since: {since_utc.isoformat()}\n\n")
         log_handle.flush()
@@ -297,9 +314,10 @@ def run_folder_upload(
             raise ValueError("Invalid upload command: " + "; ".join(plan.errors))
         args = plan.argv
 
-        # Use plan.env (includes server/API key via env vars, not CLI args)
-        env = os.environ.copy()
-        env.update(plan.env)
+        # Use plan.env as-is: build_environment already started from the
+        # parent environment and stripped inherited secret variables.
+        # Re-merging os.environ here would re-add them.
+        env = dict(plan.env)
 
         secrets = [s for s in ([api_key] + list(plan.env.values())) if s and len(s) > 3]
 

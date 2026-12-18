@@ -14,7 +14,7 @@ from pathlib import Path
 
 import tomli_w
 
-from .config_manager import SecretStore, _atomic_write_text
+from .config_manager import SecretStore, _atomic_write_text, _tighten_secret_file
 
 _log = logging.getLogger(__name__)
 
@@ -161,6 +161,7 @@ def _migrate_legacy_config_file(
     """
     try:
         shutil.copy2(old_config, default_cfg)
+        _tighten_secret_file(default_cfg)
         if not default_cfg.exists():
             _log.error(
                 "Profile migration failed: copy of %s did not create %s",
@@ -179,6 +180,7 @@ def _migrate_legacy_config_file(
             return
         bak = base_dir / "config.toml.pre-profile.bak"
         old_config.rename(bak)
+        _tighten_secret_file(bak)
         _log.info(
             "Migrated legacy config %s -> %s",
             old_config,
@@ -223,6 +225,7 @@ def migrate_single_config_to_default() -> None:
     if old_secrets.exists() and not default_sec.exists():
         try:
             shutil.copy2(old_secrets, default_sec)
+            _tighten_secret_file(default_sec)
             if not default_sec.exists():
                 _log.error(
                     "Profile migration failed: secrets copy did not create target file"
@@ -230,6 +233,7 @@ def migrate_single_config_to_default() -> None:
                 return
             sbak = base_dir / "secrets.toml.pre-profile.bak"
             old_secrets.rename(sbak)
+            _tighten_secret_file(sbak)
             _log.info("Migrated legacy secrets to default profile")
         except Exception as exc:
             _log.error(
@@ -339,9 +343,11 @@ def create_profile(name: str, copy_from: str | None = None) -> ProfileInfo:
             src_cfg = profile_config_path(copy_from)
             if src_cfg.exists():
                 shutil.copy2(src_cfg, profile_config_path(clean_name))
+                _tighten_secret_file(profile_config_path(clean_name))
             src_sec = profile_secrets_path(copy_from)
             if src_sec.exists():
                 shutil.copy2(src_sec, profile_secrets_path(clean_name))
+                _tighten_secret_file(profile_secrets_path(clean_name))
             SecretStore.copy_secrets(copy_from, clean_name)
 
     now_iso = datetime.now(UTC).isoformat()

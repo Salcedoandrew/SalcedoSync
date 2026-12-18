@@ -6,6 +6,7 @@ It operates entirely on plain Python dictionaries and primitive types.
 
 import glob
 import os
+import re
 from typing import Any
 
 from .cli_schema import (
@@ -222,8 +223,16 @@ def validate_date_range(text: str) -> bool:
     return valid
 
 
+_URL_USERINFO_RE = re.compile(r"(://)[^/@\s]+@")
+
+
 def mask_command_for_display(command_parts: list[str]) -> list[str]:
-    """Obfuscates secrets in command previews."""
+    """Obfuscates secrets in command previews.
+
+    Also scrubs URL userinfo (``--server=https://user:pass@host``) so a
+    credential-bearing URL can never reach a log or preview even if it
+    bypassed server-URL validation.
+    """
     masked = []
     skip_next = False
     for part in command_parts:
@@ -243,7 +252,7 @@ def mask_command_for_display(command_parts: list[str]) -> list[str]:
                 masked.append(f"{flag}=********")
                 continue
 
-        masked.append(part)
+        masked.append(_URL_USERINFO_RE.sub(r"\1********@", part))
 
     return masked
 
@@ -263,6 +272,17 @@ def build_environment(
         env = base_env.copy()
     else:
         env = os.environ.copy()
+
+    # Never inherit secret-bearing IMMICH_GO_* variables from the parent
+    # environment: a key exported in the launching shell would otherwise
+    # reach every immich-go run, including serverless tabs that must not
+    # receive credentials at all. Only the keys mapped below are added.
+    for name in list(env):
+        upper = name.upper()
+        if upper.startswith("IMMICH_GO_") and any(
+            part in upper for part in ("API_KEY", "PASSWORD", "TOKEN", "SECRET")
+        ):
+            del env[name]
 
     mapping = ENV_KEY_MAP.get(tab_key, {})
 

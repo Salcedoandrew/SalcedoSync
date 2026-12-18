@@ -5,6 +5,22 @@ All notable changes to the Immich-Go GUI project will be documented in this file
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+- **Logs are now private** — the app log folder/file and monitor upload logs are owner-only, and background-upload logs go to a private per-run temp folder instead of a predictable world-readable one in the shared temp directory.
+
+- **Terminal launches no longer put the API key in the terminal's environment** — it is delivered only through the owner-only `env.sh` file that the run script sources and deletes.
+
+- **Server URLs with embedded passwords are now rejected** — the URL is passed to immich-go on its command line and shown in logs, where other local users could read it; previews/logs also scrub any credential-bearing URL. Use the API key field instead of `user:pass@` in the URL.
+
+- **Keys exported in the launching shell no longer leak into every run** — inherited `IMMICH_GO_*` secret variables are stripped; only the key configured for the tab being run is passed to immich-go, and serverless tabs receive none.
+
+- **Saving the server URL no longer preserves old plaintext keys** — secret-looking values left in a legacy config are dropped on rewrite instead of being carried forward.
+
+- **Config and secret files are now owner-only (0600)** — a world-readable `secrets.toml` left by an older version, a hand copy, or a profile copy/migration is tightened on load/copy, and `config.toml` (whose server URL can embed credentials) is no longer world-readable.
+
+- **Diagnostics export no longer leaks keys outside the old form-state section** — secret-looking values anywhere in the config, credentials embedded in the server URL, and secret assignments in the exported log tail are now redacted.
+
 ## 1.5.3-mod (2026-11-08)
 
 - **Symlink ordering fix in the compression file walk** — symlinks are now ordered correctly when walking the folder to compress.

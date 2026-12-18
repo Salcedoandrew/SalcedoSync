@@ -47,3 +47,7 @@ site/
 
 # caesiumclt binary fetched by scripts/fetch_caesiumclt.sh
 /caesiumclt
+
+# Local secrets: never commit env files (token audit 2026-12)
+.env*
+!.env.example

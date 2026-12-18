@@ -117,3 +117,49 @@ def test_posix_terminal_discovery_includes_alacritty_and_kitty(tmp_path, monkeyp
         assert len(call_args) == 2
         assert call_args[1].endswith("run.sh")
         assert "-e" not in call_args
+
+
+@pytest.mark.skipif(
+    __import__("sys").platform.startswith("win"),
+    reason="POSIX terminal launcher tests",
+)
+def test_terminal_process_env_carries_no_secrets(tmp_path, monkeypatch):
+    monkeypatch.setenv("IMMICH_GO_GUI_CONFIG", str(tmp_path / "config.toml"))
+    lock_path = create_lock("upload-folder", "upload", "./immich-go")
+    env = {
+        "IMMICH_GO_UPLOAD_SERVER": "http://localhost:2283",
+        "IMMICH_GO_UPLOAD_API_KEY": "secret_key_123",
+        "PATH": "/usr/bin",
+    }
+    from unittest.mock import patch
+
+    with patch("subprocess.Popen") as mock_popen, patch("shutil.which") as mock_which:
+        mock_which.return_value = "/usr/bin/gnome-terminal"
+        mock_popen.return_value.pid = 4242
+        res = launch_external_terminal(
+            ["./immich-go", "upload"], env, lock_path, preferred_terminal="auto"
+        )
+        assert res.ok is True
+        passed_env = mock_popen.call_args.kwargs["env"]
+    assert "secret_key_123" not in passed_env.values()
+    # env.sh still delivers the key to the shell that runs immich-go.
+    run_sh = Path(mock_popen.call_args[0][0][-1])
+    assert "secret_key_123" in (run_sh.parent / "env.sh").read_text(encoding="utf-8")
+
+
+def test_windows_terminal_env_helpers_keep_secrets_out_of_process_env():
+    from core.terminal_launcher import _strip_secret_env, _windows_env_bat_lines
+
+    env = {
+        "IMMICH_GO_UPLOAD_SERVER": "http://localhost:2283",
+        "IMMICH_GO_UPLOAD_API_KEY": "secret_key_123",
+        "PATH": "/usr/bin",
+    }
+    stripped = _strip_secret_env(env)
+    assert "secret_key_123" not in stripped.values()
+    assert stripped["IMMICH_GO_UPLOAD_SERVER"] == "http://localhost:2283"
+    lines = "".join(_windows_env_bat_lines(env))
+    assert 'set "IMMICH_GO_UPLOAD_API_KEY=secret_key_123"' in lines
+    # % must be escaped so cmd does not expand it as a variable reference.
+    pct = "".join(_windows_env_bat_lines({"IMMICH_GO_UPLOAD_API_KEY": "a%b"}))
+    assert "a%%b" in pct

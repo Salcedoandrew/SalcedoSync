@@ -143,10 +143,12 @@ def test_immich_connection(
             ok=False,
             message="Failed to connect to server. Verify server URL and network accessibility.",
         )
-    except Exception as e:
+    except Exception:
+        # Do not echo the exception: requests errors embed the request URL,
+        # which may carry credentials the user pasted into it.
         return ConnectionTestResult(
             ok=False,
-            message=f"Unexpected connection error: {e!s}",
+            message="Unexpected connection error. Check the server URL and network connection.",
         )
 
 
