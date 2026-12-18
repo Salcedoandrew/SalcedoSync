@@ -142,9 +142,8 @@ def launch_external_terminal(
                 # Sidecar holds the key only until the batch file calls
                 # and deletes it; the alternative (console process env)
                 # exposes it to every child. Same design as env.sh.
-                env_bat_path.write_text(
-                    "".join(env_lines), encoding="utf-8"  # codeql[py/clear-text-storage-sensitive-data]
-                )
+                # codeql[py/clear-text-storage-sensitive-data]
+                env_bat_path.write_text("".join(env_lines), encoding="utf-8")
             bat_content = (
                 f"@echo off\r\n"
                 f'cd /d "%~dp0"\r\n'
