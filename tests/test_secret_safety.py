@@ -163,3 +163,21 @@ def test_save_config_is_owner_only(tmp_path):
     cfg.server_url = "https://user:pass@h.example"
     save_config(cfg, path=path)
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+def test_save_server_url_drops_legacy_secret_values(tmp_path):
+    from core.config_manager import save_server_url
+
+    path = tmp_path / "config.toml"
+    path.write_text(
+        '[form_state.x]\napi_key = "LEGACYSECRET"\n'
+        '[general]\ntheme = "dark"\n'
+        '[secrets]\nprovider = "keyring"\n',
+        encoding="utf-8",
+    )
+    save_server_url("https://h.example", path=path)
+    text = path.read_text(encoding="utf-8")
+    assert "LEGACYSECRET" not in text
+    assert 'theme = "dark"' in text
+    assert 'provider = "keyring"' in text
+    assert "https://h.example" in text

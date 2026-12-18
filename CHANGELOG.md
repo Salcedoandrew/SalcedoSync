@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+- **Saving the server URL no longer preserves old plaintext keys** — secret-looking values left in a legacy config are dropped on rewrite instead of being carried forward.
+
 - **Config and secret files are now owner-only (0600)** — a world-readable `secrets.toml` left by an older version, a hand copy, or a profile copy/migration is tightened on load/copy, and `config.toml` (whose server URL can embed credentials) is no longer world-readable.
 
 - **Diagnostics export no longer leaks keys outside the old form-state section** — secret-looking values anywhere in the config, credentials embedded in the server URL, and secret assignments in the exported log tail are now redacted.

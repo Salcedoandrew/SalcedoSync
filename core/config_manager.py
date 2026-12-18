@@ -406,6 +406,23 @@ def save_server_url(
     else:
         data = {}
 
+    # Drop secret-like values a legacy/hand-edited config may carry (e.g.
+    # old form_state with api_key): rewriting the file must not preserve
+    # plaintext keys. [secrets] provider names the store and is kept.
+    def _strip_secrets(mapping: dict) -> dict:
+        cleaned = {}
+        for key, value in mapping.items():
+            key_l = str(key).lower()
+            if isinstance(value, dict):
+                cleaned[key] = _strip_secrets(value)
+            elif key_l == "provider" or not any(
+                part in key_l
+                for part in ("api", "secret", "password", "token", "authorization")
+            ):
+                cleaned[key] = value
+        return cleaned
+
+    data = _strip_secrets(data)
     server = data.get("server")
     if not isinstance(server, dict):
         server = {}
