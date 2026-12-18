@@ -32,3 +32,34 @@ def test_about_dialog_version_dynamic(gui, monkeypatch):
     gui.show_about_dialog()
     assert "9.9.9-test" in captured["text"]
     assert f"v{TESTED_IMMICH_GO_VERSION}" in captured["text"]
+
+
+def test_diagnostics_toml_redacts_secrets_at_any_level():
+    from gui.mixins.diagnostics import _redact_diagnostics_toml
+
+    out = _redact_diagnostics_toml(
+        'api_key = "TOPSECRET1"\n'
+        "[server]\n"
+        'url = "https://user:URLPASS@h.example/?api_key=QUERYSECRET&x=1"\n'
+        "[other]\n"
+        'admin_api_key = "TOPSECRET2"\n'
+        "[secrets]\n"
+        'provider = "keyring"\n'
+        "[form_state.x]\n"
+        'api_key = "FORMSECRET"\n'
+    )
+    for leaked in ("TOPSECRET1", "URLPASS", "QUERYSECRET", "TOPSECRET2", "FORMSECRET"):
+        assert leaked not in out
+    assert 'provider = "keyring"' in out
+    assert "h.example" in out
+
+
+def test_diagnostics_log_text_scrubs_secret_assignments():
+    from gui.mixins.diagnostics import _redact_diagnostics_text
+
+    out = _redact_diagnostics_text(
+        "x-api-key: LOGSECRET1 Authorization: Bearer LOGSECRET2 "
+        "GET https://user:URLPASS@h.example/?token=QUERYSECRET ok"
+    )
+    for leaked in ("LOGSECRET1", "LOGSECRET2", "URLPASS", "QUERYSECRET"):
+        assert leaked not in out

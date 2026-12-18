@@ -5,6 +5,10 @@ All notable changes to the Immich-Go GUI project will be documented in this file
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+- **Diagnostics export no longer leaks keys outside the old form-state section** — secret-looking values anywhere in the config, credentials embedded in the server URL, and secret assignments in the exported log tail are now redacted.
+
 ## 1.5.3-mod (2026-11-08)
 
 - **Symlink ordering fix in the compression file walk** — symlinks are now ordered correctly when walking the folder to compress.
