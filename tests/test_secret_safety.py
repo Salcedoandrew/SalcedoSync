@@ -218,3 +218,30 @@ def test_display_masking_scrubs_url_userinfo():
         ["immich-go", "upload", "--server=https://user:URLPASS@h.example"]
     )
     assert not any("URLPASS" in part for part in masked)
+
+
+@pytest.mark.skipif(__import__("os").name != "posix", reason="POSIX modes")
+def test_app_log_file_and_dir_are_owner_only(tmp_path, monkeypatch):
+    import logging
+    import stat
+
+    from core.logging_config import setup_logging
+
+    monkeypatch.setattr("core.logging_config.default_config_dir", lambda: tmp_path)
+    logger = logging.getLogger("immich_go_gui")
+    saved = logger.handlers[:]
+    logger.handlers.clear()
+    try:
+        log = setup_logging()
+        log.info("probe")
+        for handler in log.handlers:
+            handler.flush()
+    finally:
+        for handler in logger.handlers:
+            handler.close()
+        logger.handlers[:] = saved
+    assert stat.S_IMODE((tmp_path / "logs").stat().st_mode) == 0o700
+    assert (
+        stat.S_IMODE((tmp_path / "logs" / "immich-go-gui.log").stat().st_mode)
+        == 0o600
+    )

@@ -265,7 +265,15 @@ def run_folder_upload(
     log_handle = None
     try:
         os.makedirs(os.path.dirname(log_file), exist_ok=True)
-        log_handle = open(log_file, "w", encoding="utf-8")  # noqa: SIM115
+        if os.name == "posix":
+            try:
+                os.chmod(os.path.dirname(log_file), 0o700)
+            except OSError:
+                pass
+            fd = os.open(log_file, os.O_CREAT | os.O_TRUNC | os.O_WRONLY, 0o600)
+            log_handle = os.fdopen(fd, "w", encoding="utf-8")
+        else:
+            log_handle = open(log_file, "w", encoding="utf-8")  # noqa: SIM115
         log_handle.write(f"Folder: {folder}\n")
         log_handle.write(f"Since: {since_utc.isoformat()}\n\n")
         log_handle.flush()

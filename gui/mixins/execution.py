@@ -128,8 +128,10 @@ class ExecutionMixin:
 
     def _run_in_background(self, plan: CommandPlan):
         """Run immich-go as a child process; progress shows in self.run_panel."""
-        log_dir = Path(tempfile.gettempdir()) / "immich-go-gui-logs"
-        log_dir.mkdir(exist_ok=True)
+        # Private per-run directory: a predictable world-readable folder in
+        # the shared temp dir would expose immich-go's log (server URL,
+        # file paths) to other local users and could be pre-planted.
+        log_dir = Path(tempfile.mkdtemp(prefix="immich-go-gui-logs-"))
         stamp = time.strftime("%Y-%m-%d_%H-%M-%S")
         log_path = log_dir / f"upload_{stamp}.log"
         n = len(TAB_COMMANDS.get(plan.tab_key, ()))
