@@ -297,9 +297,10 @@ def run_folder_upload(
             raise ValueError("Invalid upload command: " + "; ".join(plan.errors))
         args = plan.argv
 
-        # Use plan.env (includes server/API key via env vars, not CLI args)
-        env = os.environ.copy()
-        env.update(plan.env)
+        # Use plan.env as-is: build_environment already started from the
+        # parent environment and stripped inherited secret variables.
+        # Re-merging os.environ here would re-add them.
+        env = dict(plan.env)
 
         secrets = [s for s in ([api_key] + list(plan.env.values())) if s and len(s) > 3]
 

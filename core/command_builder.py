@@ -264,6 +264,17 @@ def build_environment(
     else:
         env = os.environ.copy()
 
+    # Never inherit secret-bearing IMMICH_GO_* variables from the parent
+    # environment: a key exported in the launching shell would otherwise
+    # reach every immich-go run, including serverless tabs that must not
+    # receive credentials at all. Only the keys mapped below are added.
+    for name in list(env):
+        upper = name.upper()
+        if upper.startswith("IMMICH_GO_") and any(
+            part in upper for part in ("API_KEY", "PASSWORD", "TOKEN", "SECRET")
+        ):
+            del env[name]
+
     mapping = ENV_KEY_MAP.get(tab_key, {})
 
     srv_key = mapping.get("server")

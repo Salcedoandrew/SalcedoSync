@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+- **Keys exported in the launching shell no longer leak into every run** — inherited `IMMICH_GO_*` secret variables are stripped; only the key configured for the tab being run is passed to immich-go, and serverless tabs receive none.
+
 - **Saving the server URL no longer preserves old plaintext keys** — secret-looking values left in a legacy config are dropped on rewrite instead of being carried forward.
 
 - **Config and secret files are now owner-only (0600)** — a world-readable `secrets.toml` left by an older version, a hand copy, or a profile copy/migration is tightened on load/copy, and `config.toml` (whose server URL can embed credentials) is no longer world-readable.

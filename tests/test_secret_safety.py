@@ -181,3 +181,21 @@ def test_save_server_url_drops_legacy_secret_values(tmp_path):
     assert 'theme = "dark"' in text
     assert 'provider = "keyring"' in text
     assert "https://h.example" in text
+
+
+def test_inherited_secret_env_never_reaches_child():
+    from core.command_builder import build_environment
+
+    base = {
+        "PATH": "/bin",
+        "IMMICH_GO_UPLOAD_API_KEY": "INHERITEDSECRET",
+        "IMMICH_GO_GUI_API_KEY": "GUISECRET",
+    }
+    serverless = build_environment("archive-folder", "", "", base_env=base)
+    assert "INHERITEDSECRET" not in serverless.values()
+    assert "GUISECRET" not in serverless.values()
+    assert serverless["PATH"] == "/bin"
+    upload = build_environment(
+        "upload-folder", "http://localhost:2283", "REALKEY", base_env=base
+    )
+    assert upload["IMMICH_GO_UPLOAD_API_KEY"] == "REALKEY"
