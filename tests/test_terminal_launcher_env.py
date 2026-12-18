@@ -145,3 +145,21 @@ def test_terminal_process_env_carries_no_secrets(tmp_path, monkeypatch):
     # env.sh still delivers the key to the shell that runs immich-go.
     run_sh = Path(mock_popen.call_args[0][0][-1])
     assert "secret_key_123" in (run_sh.parent / "env.sh").read_text(encoding="utf-8")
+
+
+def test_windows_terminal_env_helpers_keep_secrets_out_of_process_env():
+    from core.terminal_launcher import _strip_secret_env, _windows_env_bat_lines
+
+    env = {
+        "IMMICH_GO_UPLOAD_SERVER": "http://localhost:2283",
+        "IMMICH_GO_UPLOAD_API_KEY": "secret_key_123",
+        "PATH": "/usr/bin",
+    }
+    stripped = _strip_secret_env(env)
+    assert "secret_key_123" not in stripped.values()
+    assert stripped["IMMICH_GO_UPLOAD_SERVER"] == "http://localhost:2283"
+    lines = "".join(_windows_env_bat_lines(env))
+    assert 'set "IMMICH_GO_UPLOAD_API_KEY=secret_key_123"' in lines
+    # % must be escaped so cmd does not expand it as a variable reference.
+    pct = "".join(_windows_env_bat_lines({"IMMICH_GO_UPLOAD_API_KEY": "a%b"}))
+    assert "a%%b" in pct

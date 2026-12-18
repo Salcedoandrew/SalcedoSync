@@ -79,7 +79,8 @@ def update_lock(lock_path: Path, **fields) -> None:
 
 
 def release_lock(lock_path: Path) -> None:
-    """Safely removes a lock file and its sidecars (.pid, .bat, .heartbeat)."""
+    """Safely removes a lock file and its sidecars (.pid, .bat, .heartbeat,
+    .env.bat — the transient secret sidecar, if the run never deleted it)."""
     try:
         p = Path(lock_path)
         if p.exists():
@@ -88,6 +89,9 @@ def release_lock(lock_path: Path) -> None:
             s = p.with_suffix(ext)
             if s.exists():
                 s.unlink()
+        env_bat = p.with_name(p.stem + ".env.bat")
+        if env_bat.exists():
+            env_bat.unlink()
     except Exception:
         pass
 

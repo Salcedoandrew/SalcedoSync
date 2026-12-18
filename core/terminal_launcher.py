@@ -87,6 +87,34 @@ def _write_posix_env_file(env_dir: Path, env: dict[str, str]) -> Path | None:
     return env_sh
 
 
+def _is_secret_env_name(name: str) -> bool:
+    upper = name.upper()
+    return upper.startswith("IMMICH_GO_") and any(
+        part in upper for part in ("API_KEY", "PASSWORD", "TOKEN", "SECRET")
+    )
+
+
+def _strip_secret_env(env: dict[str, str]) -> dict[str, str]:
+    """Copy of env without secret-bearing IMMICH_GO_* variables."""
+    return {k: v for k, v in env.items() if not _is_secret_env_name(k)}
+
+
+def _windows_env_bat_lines(env: dict[str, str]) -> list[str]:
+    """``set`` lines delivering IMMICH_GO_* vars inside the run .bat.
+
+    Mirrors the POSIX env.sh: the terminal process itself never carries
+    the secrets in its environment; the shell that runs immich-go sets
+    them from a sidecar file it deletes immediately after calling it.
+    """
+    lines = []
+    for key, val in sorted(env.items()):
+        if key.startswith("IMMICH_GO_") and val:
+            # % would expand as a variable reference inside a .bat file.
+            escaped = val.replace("%", "%%").replace('"', "")
+            lines.append(f'set "{key}={escaped}"\r\n')
+    return lines
+
+
 def launch_external_terminal(
     command: list[str],
     env: dict[str, str],
@@ -108,11 +136,19 @@ def launch_external_terminal(
             cmd_str = subprocess.list2cmdline(command)
             bat_path = l_path.with_suffix(".bat")
             hb_path = l_path.with_suffix(".heartbeat")
+            env_bat_path = l_path.with_name(l_path.stem + ".env.bat")
+            env_lines = _windows_env_bat_lines(env)
+            if env_lines:
+                env_bat_path.write_text("".join(env_lines), encoding="utf-8")
             bat_content = (
                 f"@echo off\r\n"
                 f'cd /d "%~dp0"\r\n'
                 f'set "LOCK_FILE={l_path}"\r\n'
                 f'set "HB_FILE={hb_path}"\r\n'
+                # Secrets arrive via the sidecar, deleted right after the
+                # call, never via this console process's environment.
+                f'if exist "{env_bat_path}" call "{env_bat_path}"\r\n'
+                f'del /f "{env_bat_path}" 2>nul\r\n'
                 f'start /b cmd /c "for /L %%i in (1,1,999999) do ('
                 f'type nul > "%HB_FILE%" 2>nul & '
                 f"timeout /t 10 /nobreak >nul & "
@@ -135,7 +171,7 @@ def launch_external_terminal(
             proc = subprocess.Popen(
                 ["cmd", "/k", str(bat_path)],
                 creationflags=CREATE_NEW_CONSOLE,
-                env=env,
+                env=_strip_secret_env(env),
             )
             update_lock(l_path, terminal_pid=proc.pid)
             return LaunchResult(
@@ -154,12 +190,7 @@ def launch_external_terminal(
         # run.sh sources and deletes. Keeping them out of the terminal /
         # osascript process environment avoids exposing them to anything
         # that can inspect that long-lived process.
-        for name in list(posix_env):
-            upper = name.upper()
-            if upper.startswith("IMMICH_GO_") and any(
-                part in upper for part in ("API_KEY", "PASSWORD", "TOKEN", "SECRET")
-            ):
-                del posix_env[name]
+        posix_env = _strip_secret_env(posix_env)
 
         temp_dir = Path(tempfile.mkdtemp(prefix="immich-go-run-"))
         if os.name == "posix":
