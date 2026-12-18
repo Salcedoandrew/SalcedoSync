@@ -264,13 +264,22 @@ def run_folder_upload(
     result = UploadResult(folder=folder, success=False, log_file=log_file)
     log_handle = None
     try:
-        os.makedirs(os.path.dirname(log_file), exist_ok=True)
+        log_parent = os.path.dirname(log_file)
+        parent_existed = os.path.isdir(log_parent)
+        os.makedirs(log_parent, exist_ok=True)
         if os.name == "posix":
+            if not parent_existed:
+                # Only tighten a directory we created: log_dir can be a
+                # user-chosen existing folder, whose permissions are theirs.
+                try:
+                    os.chmod(log_parent, 0o700)
+                except OSError:
+                    pass
+            fd = os.open(log_file, os.O_CREAT | os.O_TRUNC | os.O_WRONLY, 0o600)
             try:
-                os.chmod(os.path.dirname(log_file), 0o700)
+                os.chmod(log_file, 0o600)  # in case it already existed wider
             except OSError:
                 pass
-            fd = os.open(log_file, os.O_CREAT | os.O_TRUNC | os.O_WRONLY, 0o600)
             log_handle = os.fdopen(fd, "w", encoding="utf-8")
         else:
             log_handle = open(log_file, "w", encoding="utf-8")  # noqa: SIM115

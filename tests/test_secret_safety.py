@@ -303,3 +303,48 @@ def test_app_log_stays_owner_only_after_rollover(tmp_path, monkeypatch):
         path = logs / name
         if path.exists():
             assert stat.S_IMODE(path.stat().st_mode) == 0o600, name
+
+
+@pytest.mark.skipif(__import__("os").name != "posix", reason="POSIX modes")
+def test_folder_upload_log_private_without_chmodding_existing_dir(
+    tmp_path, monkeypatch
+):
+    import os
+    import stat
+    from datetime import UTC, datetime, timedelta
+    from pathlib import Path
+
+    from core.folder_runner import RunnerState, run_folder_upload
+    from core.monitor_config import MonitorConfig
+
+    monkeypatch.setattr("core.binary_manager.get_binary_path", lambda *a, **k: "")
+    existing = tmp_path / "my-logs"
+    existing.mkdir()
+    os.chmod(existing, 0o755)
+    state = RunnerState()
+    state.reset()
+    result = run_folder_upload(
+        folder=str(tmp_path),
+        config=MonitorConfig(),
+        server_url="http://localhost:2283",
+        api_key="k",
+        since_utc=datetime.now(UTC) - timedelta(days=1),
+        log_dir=str(existing),
+        state=state,
+    )
+    assert stat.S_IMODE(Path(result.log_file).stat().st_mode) == 0o600
+    # A pre-existing user-chosen log directory keeps its permissions.
+    assert stat.S_IMODE(existing.stat().st_mode) == 0o755
+
+    created = tmp_path / "new-logs"
+    state.reset()
+    run_folder_upload(
+        folder=str(tmp_path),
+        config=MonitorConfig(),
+        server_url="http://localhost:2283",
+        api_key="k",
+        since_utc=datetime.now(UTC) - timedelta(days=1),
+        log_dir=str(created),
+        state=state,
+    )
+    assert stat.S_IMODE(created.stat().st_mode) == 0o700
