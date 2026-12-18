@@ -266,3 +266,40 @@ def test_save_server_url_strips_list_secrets_and_keeps_innocent_keys(tmp_path):
     assert "SECRETSENTRY" not in text
     assert 'capital = "keepme"' in text
     assert 'provider = "keyring"' in text
+
+
+@pytest.mark.skipif(__import__("os").name != "posix", reason="POSIX modes")
+def test_app_log_stays_owner_only_after_rollover(tmp_path, monkeypatch):
+    import logging
+    import os
+    import stat
+
+    from core.logging_config import setup_logging
+
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    old_backup = logs / "immich-go-gui.log.1"
+    old_backup.write_text("old\n", encoding="utf-8")
+    os.chmod(old_backup, 0o644)
+
+    monkeypatch.setattr("core.logging_config.default_config_dir", lambda: tmp_path)
+    logger = logging.getLogger("immich_go_gui")
+    saved = logger.handlers[:]
+    logger.handlers.clear()
+    try:
+        log = setup_logging()
+        log.info("probe")
+        for handler in log.handlers:
+            handler.flush()
+            handler.doRollover()
+        log.info("after rollover")
+        for handler in log.handlers:
+            handler.flush()
+    finally:
+        for handler in logger.handlers:
+            handler.close()
+        logger.handlers[:] = saved
+    for name in ("immich-go-gui.log", "immich-go-gui.log.1", "immich-go-gui.log.2"):
+        path = logs / name
+        if path.exists():
+            assert stat.S_IMODE(path.stat().st_mode) == 0o600, name
