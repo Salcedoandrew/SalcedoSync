@@ -245,3 +245,24 @@ def test_app_log_file_and_dir_are_owner_only(tmp_path, monkeypatch):
         stat.S_IMODE((tmp_path / "logs" / "immich-go-gui.log").stat().st_mode)
         == 0o600
     )
+
+
+def test_save_server_url_strips_list_secrets_and_keeps_innocent_keys(tmp_path):
+    from core.config_manager import save_server_url
+
+    path = tmp_path / "config.toml"
+    path.write_text(
+        'capital = "keepme"\n'
+        "[[creds]]\n"
+        'api_key = "LISTSECRET"\n'
+        "[secrets]\n"
+        'provider = "keyring"\n'
+        'value = "SECRETSENTRY"\n',
+        encoding="utf-8",
+    )
+    save_server_url("https://h.example", path=path)
+    text = path.read_text(encoding="utf-8")
+    assert "LISTSECRET" not in text
+    assert "SECRETSENTRY" not in text
+    assert 'capital = "keepme"' in text
+    assert 'provider = "keyring"' in text

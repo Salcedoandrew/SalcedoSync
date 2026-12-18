@@ -409,17 +409,38 @@ def save_server_url(
     # Drop secret-like values a legacy/hand-edited config may carry (e.g.
     # old form_state with api_key): rewriting the file must not preserve
     # plaintext keys. [secrets] provider names the store and is kept.
-    def _strip_secrets(mapping: dict) -> dict:
+    _secret_parts = (
+        "api_key",
+        "apikey",
+        "api-key",
+        "secret",
+        "password",
+        "token",
+        "authorization",
+    )
+
+    def _is_secret_key(key_l: str) -> bool:
+        return any(part in key_l for part in _secret_parts)
+
+    def _strip_value(value):
+        if isinstance(value, dict):
+            return _strip_secrets(value)
+        if isinstance(value, list):
+            return [_strip_value(item) for item in value]
+        return value
+
+    def _strip_secrets(mapping: dict, in_secrets: bool = False) -> dict:
         cleaned = {}
         for key, value in mapping.items():
             key_l = str(key).lower()
-            if isinstance(value, dict):
-                cleaned[key] = _strip_secrets(value)
-            elif key_l == "provider" or not any(
-                part in key_l
-                for part in ("api", "secret", "password", "token", "authorization")
-            ):
+            if key_l == "provider":
                 cleaned[key] = value
+            elif key_l == "secrets" and isinstance(value, dict) and not in_secrets:
+                cleaned[key] = _strip_secrets(value, in_secrets=True)
+            elif in_secrets or _is_secret_key(key_l):
+                continue  # drop secret values, tables and lists alike
+            else:
+                cleaned[key] = _strip_value(value)
         return cleaned
 
     data = _strip_secrets(data)
