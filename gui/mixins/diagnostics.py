@@ -17,7 +17,6 @@ from core import (
 from core.profile_manager import profile_dir
 from core.version import get_app_version as _gui_version
 
-
 _SECRET_KEY_PARTS = ("api", "secret", "password", "token", "authorization")
 _URL_USERINFO_RE = re.compile(r"(://)[^/@\s]+@")
 _URL_SECRET_QUERY_RE = re.compile(
