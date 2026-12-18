@@ -216,6 +216,20 @@ def _atomic_write_text(path: Path, text: str, mode: int | None = None) -> None:
     os.replace(tmp, path)
 
 
+def _tighten_secret_file(path: Path) -> None:
+    """Force 0600 on a file that may hold plaintext secrets (POSIX).
+
+    Files created by older versions, copied by hand, or restored from a
+    backup can be world-readable; saving already writes 0600, but merely
+    reading one must not leave it exposed.
+    """
+    if os.name == "posix":
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
+
+
 def _quarantine_corrupt_file(path: Path) -> None:
     """Rename a corrupt file with a timestamp suffix for later inspection."""
     if not path.exists():
@@ -369,7 +383,7 @@ def save_config(
     }
 
     text = tomli_w.dumps(data)
-    _atomic_write_text(path, text, mode=0o644)
+    _atomic_write_text(path, text, mode=0o600)
 
 
 def save_server_url(
@@ -400,7 +414,7 @@ def save_server_url(
     data["schema_version"] = 3
 
     text = tomli_w.dumps(data)
-    _atomic_write_text(path, text, mode=0o644)
+    _atomic_write_text(path, text, mode=0o600)
 
 
 def load_secrets(path: Path | None = None) -> dict:
@@ -411,6 +425,7 @@ def load_secrets(path: Path | None = None) -> dict:
     if not path.exists():
         return {}
 
+    _tighten_secret_file(path)
     try:
         content = path.read_text(encoding="utf-8")
         return tomllib.loads(content)

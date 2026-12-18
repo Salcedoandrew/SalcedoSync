@@ -135,3 +135,31 @@ def test_serverless_tabs_never_receive_api_key_env(tab_key, tmp_path):
         assert secret not in plan.env.values(), (
             f"Serverless tab {tab_key} received a secret in env: {plan.env}"
         )
+
+
+@pytest.mark.skipif(__import__("os").name != "posix", reason="POSIX modes")
+def test_load_secrets_tightens_world_readable_file(tmp_path):
+    import os
+    import stat
+
+    from core.config_manager import load_secrets
+
+    path = tmp_path / "secrets.toml"
+    path.write_text('api_key = "x"\n', encoding="utf-8")
+    os.chmod(path, 0o644)
+    assert load_secrets(path)["api_key"] == "x"
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+@pytest.mark.skipif(__import__("os").name != "posix", reason="POSIX modes")
+def test_save_config_is_owner_only(tmp_path):
+    import stat
+
+    from core.config_manager import save_config
+    from core.models import AppConfig
+
+    path = tmp_path / "config.toml"
+    cfg = AppConfig()
+    cfg.server_url = "https://user:pass@h.example"
+    save_config(cfg, path=path)
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
